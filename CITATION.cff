@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+title: "@ainekio/engine: Framework-Neutral TypeScript 3D Simulation, ECS & WebRTC Multiplayer Engine"
+message: "If you use @ainekio/engine in academic or technical work, please cite this repository."
+type: software
+authors:
+  - family-names: Aster
+    given-names: Greg
+    email: greg@ainek.io
+version: 0.2.1
+date-released: "2026-11-29"
+url: "https://simulator.ainek.io"
+repository-code: "https://github.com/Greg-Aster/ainekio-engine"
+keywords:
+  - mujoco
+  - webassembly
+  - webgl
+  - threejs
+  - robot-simulation
+  - digital-twin
+  - peerjs
+  - quadruped-robot
+  - typescript
+  - robotics
+license: MIT

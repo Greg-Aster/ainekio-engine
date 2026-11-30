@@ -1,8 +1,13 @@
 # @ainekio/engine
 
-A framework-neutral TypeScript ECS 3D game and simulation engine with modular contracts and isolated adapters for **Three.js**, **Rapier3D**, **PeerJS**, and **Browser/Web Audio** platforms.
+A **MIT-licensed**, framework-neutral TypeScript ECS 3D simulation and game engine with modular contracts and isolated adapters for **Three.js**, **Rapier3D**, **PeerJS WebRTC**, and **Browser/Web Audio** platforms—powering the live multi-robot quadruped simulator at **[`simulator.ainek.io`](https://simulator.ainek.io)**.
 
-Extracted from the Merkin/Ainekio ecosystem so anyone can fork, study, or build 3D worlds and robot simulations on top of the engine without website or monorepo baggage.
+[![Live Demo: simulator.ainek.io](https://img.shields.io/badge/%E2%96%B6%20Live%20Demo-simulator.ainek.io-0ea5e9?style=for-the-badge)](https://simulator.ainek.io)
+[![Ainekio Project Site](https://img.shields.io/badge/Project%20Site-ainek.io-14b8a6?style=for-the-badge)](https://ainek.io)
+[![Ainekio-bot Hardware](https://img.shields.io/badge/Robots%20%26%20MuJoCo-Ainekio--bot-ef4444?style=for-the-badge)](https://github.com/Greg-Aster/Ainekio-bot)
+[![License: MIT](https://img.shields.io/badge/License-MIT-22c55e?style=for-the-badge)](LICENSE)
+
+Extracted from the [Ainekio](https://ainek.io) ecosystem so anyone can fork, study, or build 3D worlds, WebRTC multiplayer spaces, and browser robot simulations without website or monorepo baggage.
 
 ## Architecture
 
@@ -21,7 +26,7 @@ The engine enforces strict one-way layering (`pnpm audit:boundaries`):
 Install from a tagged GitHub release (or a local path while developing side-by-side):
 
 ```bash
-pnpm add github:Greg-Aster/ainekio-engine#v0.1.0
+pnpm add github:Greg-Aster/ainekio-engine#v0.2.1
 ```
 
 Peer dependencies are optional per adapter—install only the adapters your app uses:
@@ -53,6 +58,6 @@ pnpm install
 pnpm check   # runs boundary audit, Biome lint, TypeScript type-check, build, and contract tests
 ```
 
-## License
+## Citation & License
 
-MIT
+Cite via [`CITATION.cff`](CITATION.cff). Licensed under **MIT**.

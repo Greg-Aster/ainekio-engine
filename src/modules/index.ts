@@ -7,3 +7,4 @@ export * from "./networking/index.js";
 export * from "./physics/index.js";
 export * from "./rendering/index.js";
 export * from "./scene/index.js";
+export * from "./ui/index.js";

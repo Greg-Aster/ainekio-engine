@@ -14,7 +14,7 @@ Extracted from the [Ainekio](https://ainek.io) ecosystem so anyone can fork, stu
 The engine enforces strict one-way layering (`pnpm audit:boundaries`):
 
 - **Root public API (`@ainekio/engine`)**: Framework-neutral ECS `core`, `math`, `data` schemas/manifests, fixed-step `runtime`, `client-api`, and `modules`. Never exposes Three.js, Rapier, Svelte, Astro, or browser globals.
-- **Engine Modules (`@ainekio/engine/modules/*`)**: Pure TypeScript contracts for `assets`, `audio`, `camera`, `debug`, `input`, `networking`, `physics`, `rendering`, and `scene`.
+- **Engine Modules (`@ainekio/engine/modules/*`)**: Pure TypeScript contracts for `assets`, `audio`, `camera`, `debug`, `input`, `networking`, `physics`, `rendering`, `scene`, and `ui` (HUD workspace & window layout state).
 - **Multiplayer (`@ainekio/engine/multiplayer`)**: Framework-neutral peer state, messages, session lifecycle, and ECS remote-player replication systems.
 - **Adapters (`@ainekio/engine/adapters/*`)**: Isolated concrete integrations:
   - `@ainekio/engine/adapters/three` — Three.js renderer, lighting, terrain splatting, skybox, materials, and articulated rigs.
@@ -26,7 +26,7 @@ The engine enforces strict one-way layering (`pnpm audit:boundaries`):
 Install from a tagged GitHub release (or a local path while developing side-by-side):
 
 ```bash
-pnpm add github:Greg-Aster/ainekio-engine#v0.2.1
+pnpm add github:Greg-Aster/ainekio-engine#v0.3.0
 ```
 
 Peer dependencies are optional per adapter—install only the adapters your app uses:
@@ -45,7 +45,7 @@ pnpm add three @dimforge/rapier3d-compat peerjs
 | `@ainekio/engine/data` | Scene/level manifests, schemas, loaders, serializers, replay |
 | `@ainekio/engine/runtime` | Fixed-step `EngineRuntime` loop |
 | `@ainekio/engine/client-api` | Host/UI snapshot & command bridge |
-| `@ainekio/engine/modules/*` | `assets`, `audio`, `camera`, `debug`, `input`, `networking`, `physics`, `rendering`, `scene` |
+| `@ainekio/engine/modules/*` | `assets`, `audio`, `camera`, `debug`, `input`, `networking`, `physics`, `rendering`, `scene`, `ui` |
 | `@ainekio/engine/multiplayer` | `MultiplayerSession`, protocol messages, replication systems |
 | `@ainekio/engine/adapters/three` | Three.js rendering adapter |
 | `@ainekio/engine/adapters/rapier` | Rapier3D physics adapter |

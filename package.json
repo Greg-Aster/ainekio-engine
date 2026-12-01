@@ -1,6 +1,6 @@
 {
 	"name": "@ainekio/engine",
-	"version": "0.2.1",
+	"version": "0.3.0",
 	"description": "Framework-neutral TypeScript ECS 3D game and simulation engine with Three.js, Rapier, PeerJS, and browser adapters.",
 	"license": "MIT",
 	"type": "module",
@@ -75,6 +75,10 @@
 		"./modules/scene": {
 			"types": "./dist/modules/scene/index.d.ts",
 			"import": "./dist/modules/scene/index.js"
+		},
+		"./modules/ui": {
+			"types": "./dist/modules/ui/index.d.ts",
+			"import": "./dist/modules/ui/index.js"
 		},
 		"./multiplayer": {
 			"types": "./dist/multiplayer/index.d.ts",

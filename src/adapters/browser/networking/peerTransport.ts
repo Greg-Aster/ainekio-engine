@@ -6,8 +6,15 @@ type MessageListener = (message: unknown, peerId?: NetworkPeerId) => void;
 type PeerListListener = (peerIds: readonly NetworkPeerId[]) => void;
 
 const PEER_CONNECT_TIMEOUT_MS = 12000;
+const DEFAULT_MAX_TRANSPORT_CONNECTIONS = 32;
 
-export async function createPeerHostTransport(): Promise<MultiplayerTransportPort> {
+export async function createPeerHostTransport(
+	options: {
+		readonly maxConnections?: number;
+	} = {},
+): Promise<MultiplayerTransportPort> {
+	const maxConnections =
+		options.maxConnections ?? DEFAULT_MAX_TRANSPORT_CONNECTIONS;
 	const peer = new Peer();
 	let peerId: NetworkPeerId;
 	try {
@@ -29,22 +36,41 @@ export async function createPeerHostTransport(): Promise<MultiplayerTransportPor
 	};
 
 	const setupConnection = (connection: DataConnection) => {
+		if (
+			connections.size >= maxConnections &&
+			!connections.has(connection.peer)
+		) {
+			connection.close();
+			return;
+		}
 		connection.on("open", () => {
+			if (
+				connections.size >= maxConnections &&
+				!connections.has(connection.peer)
+			) {
+				connection.close();
+				return;
+			}
 			connections.set(connection.peer, connection);
 			notifyPeerList();
 		});
 		connection.on("data", (data: unknown) => {
+			if (!connections.has(connection.peer)) {
+				return;
+			}
 			for (const listener of messageListeners) {
 				listener(data, connection.peer);
 			}
 		});
 		connection.on("close", () => {
-			connections.delete(connection.peer);
-			notifyPeerList();
+			if (connections.delete(connection.peer)) {
+				notifyPeerList();
+			}
 		});
 		connection.on("error", () => {
-			connections.delete(connection.peer);
-			notifyPeerList();
+			if (connections.delete(connection.peer)) {
+				notifyPeerList();
+			}
 		});
 	};
 
@@ -54,11 +80,32 @@ export async function createPeerHostTransport(): Promise<MultiplayerTransportPor
 		peerId,
 		role: "host",
 		send() {},
+		sendTo(targetPeerId, message) {
+			const conn = connections.get(targetPeerId);
+			if (conn?.open) {
+				conn.send(message);
+			}
+		},
 		broadcast(message) {
 			for (const connection of connections.values()) {
 				if (connection.open) {
 					connection.send(message);
 				}
+			}
+		},
+		disconnectPeer(targetPeerId) {
+			const conn = connections.get(targetPeerId);
+			if (conn) {
+				connections.delete(targetPeerId);
+				notifyPeerList();
+				// Allow any preceding kick control frame to flush before tearing down SCTP
+				globalThis.setTimeout(() => {
+					try {
+						conn.close();
+					} catch {
+						// Ignore already-closed WebRTC channel errors
+					}
+				}, 60);
 			}
 		},
 		onMessage(listener) {

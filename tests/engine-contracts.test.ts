@@ -14,7 +14,12 @@ import {
 	type HudStoragePort,
 	createHudWorkspace,
 } from "../dist/modules/ui/index.js";
-import { createMultiplayerSession } from "../dist/multiplayer/index.js";
+import {
+	type MultiplayerTransportPort,
+	type MultiplayerWireMessage,
+	createMultiplayerSession,
+	sanitizePlayerPose,
+} from "../dist/multiplayer/index.js";
 import { EngineRuntime } from "../dist/runtime/index.js";
 
 // 1. ECS World, math, and EngineRuntime fixed-step tick
@@ -174,6 +179,221 @@ import { EngineRuntime } from "../dist/runtime/index.js";
 	reloaded.resetLayout({ resetPreferences: true });
 	assert.equal(reloaded.snapshot().showLabels, false);
 	assert.equal(reloaded.snapshot().activePresetId, "default");
+}
+
+// 5. Multiplayer room security: invite-key/passcode auth, kick, ban, lock, maxPeers, sanitization & flood protection
+{
+	assert.equal(
+		sanitizePlayerPose({ position: [Number.NaN, 0, 0], tick: 1 }),
+		undefined,
+	);
+	const clamped = sanitizePlayerPose({
+		position: [99999, 1, -99999],
+		rotation: [0, 2, 0, 0],
+		tick: 4,
+		jointsDeg: new Array(40).fill(500),
+		displayName: "  Bot\u0007Name   ExtraLong1234567890 ",
+	});
+	assert.ok(clamped);
+	assert.deepEqual(clamped.position, [2000, 1, -2000]);
+	assert.deepEqual(clamped.rotation, [0, 1, 0, 0]);
+	assert.equal(clamped.jointsDeg?.length, 24);
+	assert.equal(clamped.jointsDeg?.[0], 360);
+	assert.equal(clamped.displayName, "BotName ExtraLong1234567");
+
+	class MockHost implements MultiplayerTransportPort {
+		readonly role = "host" as const;
+		readonly clients = new Map<string, MockClient>();
+		readonly msgListeners = new Set<(m: unknown, p?: string) => void>();
+		readonly peerListeners = new Set<(ids: readonly string[]) => void>();
+		constructor(readonly peerId: string) {}
+		send(): void {}
+		sendTo(peerId: string, msg: MultiplayerWireMessage): void {
+			this.clients.get(peerId)?.deliver(msg);
+		}
+		broadcast(msg: MultiplayerWireMessage): void {
+			for (const c of this.clients.values()) c.deliver(msg);
+		}
+		disconnectPeer(peerId: string): void {
+			const c = this.clients.get(peerId);
+			if (c) {
+				this.clients.delete(peerId);
+				c.markClosed();
+				this.emitPeers();
+			}
+		}
+		onMessage(fn: (m: unknown, p?: string) => void): () => void {
+			this.msgListeners.add(fn);
+			return () => this.msgListeners.delete(fn);
+		}
+		onPeerListChanged(fn: (ids: readonly string[]) => void): () => void {
+			this.peerListeners.add(fn);
+			fn(this.connectedPeers());
+			return () => this.peerListeners.delete(fn);
+		}
+		connectedPeers(): readonly string[] {
+			return [...this.clients.keys()].sort();
+		}
+		accept(c: MockClient): void {
+			this.clients.set(c.peerId, c);
+			this.emitPeers();
+		}
+		receiveFrom(peerId: string, msg: unknown): void {
+			for (const fn of this.msgListeners) fn(msg, peerId);
+		}
+		emitPeers(): void {
+			const ids = this.connectedPeers();
+			for (const fn of this.peerListeners) fn(ids);
+		}
+		dispose(): void {
+			for (const c of this.clients.values()) c.markClosed();
+			this.clients.clear();
+		}
+	}
+
+	class MockClient implements MultiplayerTransportPort {
+		readonly role = "client" as const;
+		readonly msgListeners = new Set<(m: unknown, p?: string) => void>();
+		readonly peerListeners = new Set<(ids: readonly string[]) => void>();
+		open = true;
+		constructor(
+			readonly peerId: string,
+			readonly host: MockHost,
+		) {}
+		send(msg: MultiplayerWireMessage): void {
+			if (this.open) this.host.receiveFrom(this.peerId, msg);
+		}
+		broadcast(msg: MultiplayerWireMessage): void {
+			this.send(msg);
+		}
+		onMessage(fn: (m: unknown, p?: string) => void): () => void {
+			this.msgListeners.add(fn);
+			return () => this.msgListeners.delete(fn);
+		}
+		onPeerListChanged(fn: (ids: readonly string[]) => void): () => void {
+			this.peerListeners.add(fn);
+			fn(this.connectedPeers());
+			return () => this.peerListeners.delete(fn);
+		}
+		connectedPeers(): readonly string[] {
+			return this.open ? [this.host.peerId] : [];
+		}
+		deliver(msg: MultiplayerWireMessage): void {
+			for (const fn of this.msgListeners) fn(msg, this.host.peerId);
+		}
+		markClosed(): void {
+			if (!this.open) return;
+			this.open = false;
+			for (const fn of this.peerListeners) fn([]);
+		}
+		dispose(): void {
+			this.open = false;
+		}
+	}
+
+	const fakeNow = 1000;
+	const host = createMultiplayerSession({
+		displayName: "Host",
+		now: () => fakeNow,
+	});
+	const hostTp = new MockHost("host-1");
+	host.attachTransport({
+		transport: hostTp,
+		roomName: "Protected Lab",
+		hostConfig: {
+			accessMode: "passcode",
+			roomKey: "4829",
+			maxPeers: 2,
+			allowChat: false,
+		},
+	});
+	assert.equal(host.snapshot().roomSettings?.accessMode, "passcode");
+	assert.equal(host.snapshot().roomSettings?.roomKey, "4829");
+	assert.equal(host.snapshot().roomSettings?.maxPeers, 2);
+
+	// Unauthenticated intruder cannot inject poses & gets rejected on wrong passcode
+	const badSession = createMultiplayerSession({ displayName: "Bot" });
+	const badTp = new MockClient("bot-1", hostTp);
+	hostTp.accept(badTp);
+	badSession.attachTransport({
+		transport: badTp,
+		roomName: "Protected Lab",
+	});
+	badSession.publishLocalPose({ position: [5, 0, 5], tick: 1 });
+	assert.equal(host.snapshot().remotePlayers.length, 0);
+	hostTp.receiveFrom("bot-1", { type: "multiplayer:auth", roomKey: "0000" });
+	assert.equal(badSession.snapshot().status, "error");
+	assert.ok(badSession.snapshot().error?.includes("Invalid"));
+
+	// Valid passcode peer joins cleanly
+	const guest1 = createMultiplayerSession({ displayName: "Friend" });
+	const guest1Tp = new MockClient("guest-1", hostTp);
+	hostTp.accept(guest1Tp);
+	guest1.attachTransport({
+		transport: guest1Tp,
+		roomName: "Protected Lab",
+		joinRoomKey: "4829",
+	});
+	guest1.publishLocalPose({ position: [1, 0, 2], tick: 1 });
+	assert.equal(host.snapshot().remotePlayers.length, 1);
+	assert.equal(host.snapshot().remotePlayers[0]?.peerId, "guest-1");
+
+	// Guest chat muted when allowChat=false; works + enforces senderId when enabled
+	guest1.sendChat("should be muted");
+	assert.equal(host.snapshot().chatMessages.length, 0);
+	host.updateHostConfig({ allowChat: true });
+	hostTp.receiveFrom("guest-1", {
+		type: "multiplayer:chat",
+		message: {
+			id: "spoof-1",
+			senderId: "host-1",
+			text: "hello",
+			timestamp: "now",
+		},
+	});
+	assert.equal(host.snapshot().chatMessages.length, 1);
+	assert.equal(host.snapshot().chatMessages[0]?.senderId, "guest-1");
+
+	// Room lock rejects new connections even with right key
+	host.updateHostConfig({ locked: true });
+	const late = createMultiplayerSession({ displayName: "Late" });
+	const lateTp = new MockClient("late-1", hostTp);
+	late.attachTransport({
+		transport: lateTp,
+		roomName: "Protected Lab",
+		joinRoomKey: "4829",
+	});
+	hostTp.accept(lateTp);
+	assert.equal(late.snapshot().status, "error");
+	assert.ok(late.snapshot().error?.includes("locked"));
+	host.updateHostConfig({ locked: false });
+
+	// Host kick & ban immediately boots guest and blocks reconnect
+	host.banPeer("guest-1", "Booted circle bot.");
+	assert.equal(host.snapshot().remotePlayers.length, 0);
+	assert.deepEqual(host.snapshot().bannedPeers, ["guest-1"]);
+	assert.equal(guest1.snapshot().status, "error");
+	assert.equal(guest1.snapshot().error, "Booted circle bot.");
+
+	const retryTp = new MockClient("guest-1", hostTp);
+	hostTp.accept(retryTp);
+	assert.equal(retryTp.open, false);
+
+	// Pose flood > 120 poses/sec auto-kicks flooding peer
+	const flooder = createMultiplayerSession({ displayName: "Flooder" });
+	const floodTp = new MockClient("flood-1", hostTp);
+	hostTp.accept(floodTp);
+	flooder.attachTransport({
+		transport: floodTp,
+		roomName: "Protected Lab",
+		joinRoomKey: "4829",
+	});
+	for (let i = 0; i < 125; i += 1) {
+		flooder.publishLocalPose({ position: [i, 0, 0], tick: i });
+	}
+	assert.equal(flooder.snapshot().status, "error");
+	assert.ok(flooder.snapshot().error?.includes("flooding"));
+	host.disconnect();
 }
 
 console.log("@ainekio/engine contract tests passed.");
